@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Arsitek Planet — Globe 3D Interaktif</title>
+    <!-- Tailwind CSS untuk UI modern dan responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Lucide Icons via CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #0d1526 0%, #04070e 100%);
+            font-family: 'Inter', sans-serif;
+            color: #f8fafc;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        /* Efek Glassmorphism */
+        .glass {
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        }
+        .glass-light {
+            background: rgba(30, 41, 59, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+        }
+        /* Scrollbar halus */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.35);
+            border-radius: 9999px;
+        }
+        /* Input Range Kustom */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(255, 255, 255, 0.15);
+            height: 6px;
+            border-radius: 9999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            border: 2px solid #fff;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+        }
+        .tool-active {
+            background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%) !important;
+            border-color: rgba(125, 211, 252, 0.6) !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.35);
+        }
+        .biome-active, .building-active {
+            ring: 2px;
+            outline: 2px solid #38bdf8;
+            outline-offset: 2px;
+            transform: scale(1.03);
+        }
+        /* Cursor menyesuaikan mode */
+        .cursor-edit {
+            cursor: crosshair;
+        }
+        .cursor-grab {
+            cursor: grab;
+        }
+        .cursor-grab:active {
+            cursor: grabbing;
+        }
+        /* Izinkan seleksi teks di input form */
+        input[type="text"], textarea, select {
+            user-select: text !important;
+            -webkit-user-select: text !important;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Wadah Canvas 3D Three.js -->
+    <div id="canvas-container" class="cursor-grab"></div>
+
+    <!-- Header Kiri Atas: Judul & Status -->
+    <header class="fixed top-4 left-4 z-20 flex items-center gap-3 pointer-events-none">
+        <div class="glass rounded-2xl px-4 py-2.5 flex items-center gap-3 pointer-events-auto">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg">
+                <i data-lucide="globe" class="w-5 h-5 text-white"></i>
+            </div>
+            <div>
+                <h1 class="text-sm sm:text-base font-bold tracking-tight text-white leading-tight">Arsitek Planet</h1>
+                <p id="mode-indicator" class="text-[11px] text-sky-300 font-medium">Mode: Jelajah & Putar</p>
+            </div>
+        </div>
+    </header>
+
+    <!-- Kontrol Cepat Kanan Atas: Auto-Rotate, Preset, Simpan/Muat -->
+    <div class="fixed top-4 right-4 z-20 flex items-center gap-2 flex-wrap justify-end max-w-[60vw]">
+        <button id="btn-autorotate" title="Rotasi Otomatis" class="glass hover:bg-slate-800/90 transition px-3 py-2.5 rounded-xl flex items-center gap-2 text-xs font-medium text-slate-200">
+            <i data-lucide="refresh-cw" class="w-4 h-4 text-sky-400"></i>
+            <span class="hidden sm:inline">Putar Auto</span>
+        </button>
+        <div class="relative">
+            <button id="btn-preset-menu" class="glass hover:bg-slate-800/90 transition px-3 py-2.5 rounded-xl flex items-center gap-2 text-xs font-medium text-slate-200">
+                <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+                <span class="hidden sm:inline">Preset</span>
+            </button>
+            <div id="preset-dropdown" class="hidden absolute right-0 mt-2 w-48 glass rounded-2xl p-2 flex flex-col gap-1 z-30">
+                <button onclick="generateWorld('archipelago')" class="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-white/10 transition flex items-center gap-2">
+                    <span>🏝️</span> Kepulauan (Default)
+                </button>
+                <button onclick="generateWorld('random')" class="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-white/10 transition flex items-center gap-2">
+                    <span>🌍</span> Dunia Baru / Acak
+                </button>
+                <button onclick="generateWorld('ocean')" class="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-white/10 transition flex items-center gap-2">
+                    <span>🌊</span> Planet Lautan
+                </button>
+                <div class="h-px bg-white/10 my-1"></div>
+                <button onclick="resetWorldConfirm()" class="w-full text-left px-3 py-2 rounded-xl text-xs text-rose-300 hover:bg-rose-500/20 transition flex items-center gap-2">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Reset Kosong
+                </button>
+            </div>
+        </div>
+        <button id="btn-save-json" title="Unduh Data Dunia (JSON)" class="glass hover:bg-slate-800/90 transition px-3 py-2.5 rounded-xl flex items-center gap-2 text-xs font-medium text-slate-200">
+            <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i>
+            <span class="hidden md:inline">Simpan</span>
+        </button>
+        <label title="Muat Data Dunia (JSON)" class="glass hover:bg-slate-800/90 transition px-3 py-2.5 rounded-xl flex items-center gap-2 text-xs font-medium text-slate-200 cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4 text-violet-400"></i>
+            <span class="hidden md:inline">Muat</span>
+            <input type="file" id="input-load-json" accept=".json" class="hidden">
+        </label>
+    </div>
+
+    <!-- Panel Sub-Opsi Mengambang (Kiri Tengah) - Muncul sesuai alat yang dipilih -->
+    <aside id="subpanel" class="hidden fixed left-4 top-20 z-20 w-64 max-w-[calc(100vw-2rem)] glass rounded-2xl p-4 transition-all duration-200 max-h-[calc(100vh-12rem)] overflow-y-auto">
+        <!-- Konten diisi secara dinamis oleh JS -->
+    </aside>
+
+    <!-- Dock Toolbar Utama (Bawah Tengah) -->
+    <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 glass rounded-2xl p-1.5 flex items-center gap-1 sm:gap-1.5 max-w-[calc(100vw-1.5rem)] overflow-x-auto">
+        <button data-tool="inspect" class="tool-btn tool-active flex flex-col sm:flex-row items-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-white/10 transition shrink-0">
+            <i data-lucide="hand" class="w-4 h-4"></i>
+            <span>Jelajah</span>
+        </button>
+        <button data-tool="raise" class="tool-btn flex flex-col sm:flex-row items-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-white/10 transition shrink-0">
+            <i data-lucide="mountain" class="w-4 h-4"></i>
+            <span>Angkat</span>
+        </button>
+        <button data-tool="lower" class="tool-btn flex flex-col sm:flex-row items-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-white/10 transition shrink-0">
+            <i data-lucide="waves" class="w-4 h-4"></i>
+            <span>Turunkan</span>
+        </button>
+        <button data-tool="paint" class="tool-btn flex flex-col sm:flex-row items-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-white/10 transition shrink-0">
+            <i data-lucide="paintbrush" class="w-4 h-4"></i>
+            <span>Bioma</span>
+        </button>
+        <button data-tool="build" class="tool-btn flex flex-col sm:flex-row items-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-white/10 transition shrink-0">
+            <i data-lucide="building-2" class="w-4 h-4"></i>
+            <span>Bangun</span>
+        </button>
+        <button data-tool="pin" class="tool-btn flex flex-col sm:flex-row items-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-white/10 transition shrink-0">
+            <i data-lucide="map-pin" class="w-4 h-4"></i>
+            <span>Pin Info</span>
+        </button>
+    </nav>
+
+    <!-- Panel Detail Pin / Form Tambah & Edit Pin (Kanan Bawah/Tengah) -->
+    <div id="pin-modal" class="hidden fixed right-4 bottom-24 z-30 w-80 max-w-[calc(100vw-2rem)] glass rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+            <h3 id="pin-modal-title" class="text-sm font-bold text-white flex items-center gap-2">
+                <i data-lucide="map-pin" class="w-4 h-4 text-rose-400"></i>
+                Tambah Keterangan
+            </h3>
+            <button onclick="closePinModal()" class="p-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- Mode Tampil Detail -->
+        <div id="pin-view-mode" class="hidden space-y-3">
+            <div>
+                <span id="view-pin-category" class="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30 mb-1">Ibu Kota</span>
+                <h4 id="view-pin-name" class="text-base font-bold text-white leading-snug">Nama Wilayah</h4>
+            </div>
+            <div class="glass-light rounded-xl p-2.5 flex items-center gap-2 text-xs text-slate-300">
+                <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span id="view-pin-area">Info luas / populasi</span>
+            </div>
+            <p id="view-pin-desc" class="text-xs text-slate-300 leading-relaxed whitespace-pre-line">Deskripsi tempat...</p>
+            <div class="flex gap-2 pt-2">
+                <button onclick="switchPinToEdit()" class="flex-1 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-medium text-white transition flex items-center justify-center gap-1.5">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i> Edit
+                </button>
+                <button onclick="deleteCurrentPin()" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 text-xs font-medium transition flex items-center justify-center gap-1">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mode Form Input / Edit -->
+        <form id="pin-form-mode" class="space-y-2.5" onsubmit="savePinForm(event)">
+            <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Nama Wilayah / Tempat</label>
+                <input type="text" id="input-pin-name" required placeholder="Contoh: Ibu Kota Nusantara" class="w-full px-3 py-2 rounded-xl bg-slate-900/70 border border-white/15 text-xs text-white focus:outline-none focus:border-sky-400">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Kategori</label>
+                    <select id="input-pin-category" class="w-full px-2.5 py-2 rounded-xl bg-slate-900/70 border border-white/15 text-xs text-white focus:outline-none focus:border-sky-400">
+                        <option value="Ibu Kota">Ibu Kota</option>
+                        <option value="Wilayah">Wilayah</option>
+                        <option value="Landmark">Landmark</option>
+                        <option value="Alam">Alam</option>
+                        <option value="Catatan">Catatan</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Luas / Info Singkat</label>
+                    <input type="text" id="input-pin-area" placeholder="12.400 km²" class="w-full px-3 py-2 rounded-xl bg-slate-900/70 border border-white/15 text-xs text-white focus:outline-none focus:border-sky-400">
+                </div>
+            </div>
+            <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Deskripsi Detail</label>
+                <textarea id="input-pin-desc" rows="3" placeholder="Tuliskan sejarah, iklim, atau catatan penting..." class="w-full px-3 py-2 rounded-xl bg-slate-900/70 border border-white/15 text-xs text-white focus:outline-none focus:border-sky-400 resize-none"></textarea>
+            </div>
+            <div class="flex gap-2 pt-1">
+                <button type="submit" class="flex-1 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition">Simpan Pin</button>
+                <button type="button" onclick="closePinModal()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-slate-200 transition">Batal</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Notifikasi Toast -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300 glass rounded-full px-4 py-2 text-xs font-medium text-white shadow-xl flex items-center gap-2">
+        <i data-lucide="info" class="w-3.5 h-3.5 text-sky-400"></i>
+        <span id="toast-msg">Notifikasi</span>
+    </div>
+
+    <script>
+        // ============================================================
+        // 1. KONFIGURASI & DATA GLOBAL
+        // ============================================================
+        const GLOBE_RADIUS = 5;
+        const SEGMENTS = 56; // Detail subdivisi bola untuk pahatan halus & performa baik
+        const STORAGE_KEY = 'arsitek_planet_save_v1';
+
+        const BIOMES = [
+            { id: 'deep_ocean', name: 'Laut Dalam', color: '#103766', elev: -0.25 },
+            { id: 'shallow_ocean', name: 'Laut Dangkal', color: '#2877ad', elev: -0.05 },
+            { id: 'sand', name: 'Pantai / Pasir', color: '#e5cf8e', elev: 0.04 },
+            { id: 'grass', name: 'Padang Rumput', color: '#4f9e45', elev: 0.14 },
+            { id: 'forest', name: 'Hutan Lebat', color: '#26612f', elev: 0.22 },
+            { id: 'desert', name: 'Gurun', color: '#d99e4e', elev: 0.16 },
+            { id: 'mountain', name: 'Pegunungan', color: '#787570', elev: 0.45 },
+            { id: 'snow', name: 'Salju / Es', color: '#eef4f8', elev: 0.55 },
+            { id: 'lava', name: 'Lava / Vulkanik', color: '#c4361d', elev: 0.35 }
+        ];
+
+        const BUILDINGS = [
+            { id: 'city', name: 'Kota / Gedung', icon: '🏙️' },
+            { id: 'castle', name: 'Kastil / Benteng', icon: '🏰' },
+            { id: 'village', name: 'Desa / Rumah', icon: '🏡' },
+            { id: 'tower', name: 'Menara / Mercusuar', icon: '🗼' },
+            { id: 'tree', name: 'Hutan / Pohon', icon: '🌲' },
+            { id: 'volcano', name: 'Gunung Berapi', icon: '🌋' },
+            { id: 'port', name: 'Pelabuhan', icon: '⚓' }
+        ];
+
+        const CATEGORY_COLORS = {
+            'Ibu Kota': 0xf43f5e,
+            'Wilayah': 0x38bdf8,
+            'Landmark': 0xf59e0b,
+            'Alam': 0x10b981,
+            'Catatan': 0xa855f7
+        };
+
+        // State Aplikasi
+        let state = {
+            tool: 'inspect',
+            brushSize: 0.85,
+            brushStrength: 0.18,
+            selectedBiome: 'grass',
+            selectedBuilding: 'city',
+            autoRotate: false
+        };
+
+        // Data Dunia yang Disimpan
+        let worldData = {
+            heights: [],     // Offset radial per vertex
+            biomes: [],      // ID bioma per vertex
+            buildings: [],   // Array { id, type, nx, ny, nz, height }
+            pins: []         // Array { id, name, category, area, desc, nx, ny, nz, height }
+        };
+
+        // Referensi Three.js
+        let scene, camera, renderer, controls;
+        let globeMesh, globeGeo, oceanSphere, atmosphereMesh, starsMesh;
+        let buildingsGroup, pinsGroup, brushCursorMesh;
+        let raycaster = new THREE.Raycaster();
+        let mouse = new THREE.Vector2();
+
+        // State Interaksi
+        let isPointerDown = false;
+        let pointerMoved = false;
+        let activePinId = null;
+        let pendingPinPos = null; // { nx, ny, nz, height }
+
+        // ============================================================
+        // 2. INISIALISASI THREE.JS
+        // ============================================================
+        function initScene() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+            camera.position.set(0, 4.5, 14.5);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // Kontrol Orbit yang halus
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.enablePan = false;
+            controls.minDistance = 7.2;
+            controls.maxDistance = 26;
+            controls.autoRotate = state.autoRotate;
+            controls.autoRotateSpeed = 0.8;
+
+            // Pencahayaan Matahari Lembut & Ambient
+            const ambientLight = new THREE.AmbientLight(0xbdd7ff, 0.58);
+            scene.add(ambientLight);
+
+            const sunLight = new THREE.DirectionalLight(0xfff6e5, 1.35);
+            sunLight.position.set(16, 12, 14);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 1024;
+            sunLight.shadow.mapSize.height = 1024;
+            scene.add(sunLight);
+
+            const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+            rimLight.position.set(-14, -8, -12);
+            scene.add(rimLight);
+
+            // Latar Bintang
+            createStars();
+
+            // Buat Geometri Globe Utama
+            globeGeo = new THREE.SphereGeometry(GLOBE_RADIUS, SEGMENTS * 2, SEGMENTS);
+            const posAttr = globeGeo.attributes.position;
+            const colors = new Float32Array(posAttr.count * 3);
+            globeGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            const globeMat = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.78,
+                metalness: 0.05,
+                flatShading: false
+            });
+
+            globeMesh = new THREE.Mesh(globeGeo, globeMat);
+            globeMesh.receiveShadow = true;
+            globeMesh.castShadow = true;
+            scene.add(globeMesh);
+
+            // Lapisan Air Laut Semi-Transparan
+            const oceanGeo = new THREE.SphereGeometry(GLOBE_RADIUS + 0.015, 64, 48);
+            const oceanMat = new THREE.MeshPhongMaterial({
+                color: 0x1a6ea8,
+                transparent: true,
+                opacity: 0.42,
+                shininess: 85,
+                specular: 0x6ec6ff
+            });
+            oceanSphere = new THREE.Mesh(oceanGeo, oceanMat);
+            scene.add(oceanSphere);
+
+            // Efek Atmosfer / Glow di sekeliling globe
+            const atmoGeo = new THREE.SphereGeometry(GLOBE_RADIUS + 0.48, 64, 48);
+            const atmoMat = new THREE.ShaderMaterial({
+                vertexShader: `
+                    varying vec3 vNormal;
+                    void main() {
+                        vNormal = normalize(normalMatrix * normal);
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    }
+                `,
+                fragmentShader: `
+                    varying vec3 vNormal;
+                    void main() {
+                        float intensity = pow(0.62 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 3.0);
+                        gl_FragColor = vec4(0.25, 0.68, 1.0, 1.0) * intensity * 1.15;
+                    }
+                `,
+                blending: THREE.AdditiveBlending,
+                side: THREE.BackSide,
+                transparent: true,
+                depthWrite: false
+            });
+            atmosphereMesh = new THREE.Mesh(atmoGeo, atmoMat);
+            scene.add(atmosphereMesh);
+
+            // Grup Bangunan & Pin
+            buildingsGroup = new THREE.Group();
+            pinsGroup = new THREE.Group();
+            scene.add(buildingsGroup);
+            scene.add(pinsGroup);
+
+            // Indikator Kuas (Ring) di permukaan globe
+            const cursorGeo = new THREE.RingGeometry(0.85, 1.0, 32);
+            const cursorMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.85,
+                depthTest: false
+            });
+            brushCursorMesh = new THREE.Mesh(cursorGeo, cursorMat);
+            brushCursorMesh.visible = false;
+            scene.add(brushCursorMesh);
+
+            // Muat dunia dari localStorage atau buat Kepulauan default
+            if (!loadFromLocalStorage()) {
+                generateWorld('archipelago');
+            }
+
+            setupEvents();
+            animate();
+        }
+
+        function createStars() {
+            const starCount = 1200;
+            const starGeo = new THREE.BufferGeometry();
+            const positions = new Float32Array(starCount * 3);
+            for (let i = 0; i < starCount; i++) {
+                const r = 45 + Math.random() * 55;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+                positions[i * 3 + 2] = r * Math.cos(phi);
+            }
+            starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const starMat = new THREE.PointsMaterial({
+                color: 0xe2e8f0,
+                size: 0.16,
+                transparent: true,
+                opacity: 0.85
+            });
+            starsMesh = new THREE.Points(starGeo, starMat);
+            scene.add(starsMesh);
+        }
+
+        // ============================================================
+        // 3. GENERASI & PEMBARUAN PERMUKAAN GLOBE
+        // ============================================================
+        function getBiomeByHeight(h, lat) {
+            const absLat = Math.abs(lat);
+            if (absLat > 0.84 && h > -0.1) return 'snow';
+            if (h < -0.14) return 'deep_ocean';
+            if (h < 0.01) return 'shallow_ocean';
+            if (h < 0.07) return 'sand';
+            if (h < 0.24) return absLat < 0.25 ? 'desert' : 'grass';
+            if (h < 0.36) return 'forest';
+            if (h < 0.52) return 'mountain';
+            return 'snow';
+        }
+
+        function getBiomeColor(biomeId) {
+            const found = BIOMES.find(b => b.id === biomeId);
+            return new THREE.Color(found ? found.color : '#4f9e45');
+        }
+
+        // Fungsi noise sederhana berbasis sinus 3D untuk benua/pulau organik
+        function pseudoNoise(x, y, z, seed) {
+            return (
+                Math.sin(x * 1.4 + seed) * Math.cos(y * 1.3 - seed) * Math.sin(z * 1.5 + seed * 0.5) * 0.6 +
+                Math.sin(x * 2.9 - seed * 1.2) * Math.sin(z * 2.7 + y * 2.1) * 0.28 +
+                Math.cos(x * 5.2 + y * 4.8 - z * 5.1) * 0.12
+            );
+        }
+
+        function generateWorld(preset) {
+            const posAttr = globeGeo.attributes.position;
+            const count = posAttr.count;
+            const seed = Math.random() * 100;
+
+            worldData.heights = new Array(count);
+            worldData.biomes = new Array(count);
+            worldData.buildings = [];
+            worldData.pins = [];
+
+            const v = new THREE.Vector3();
+            for (let i = 0; i < count; i++) {
+                v.fromBufferAttribute(posAttr, i).normalize();
+                let h = 0;
+                if (preset === 'ocean') {
+                    h = -0.22 + pseudoNoise(v.x, v.y, v.z, seed) * 0.12;
+                } else if (preset === 'random') {
+                    h = pseudoNoise(v.x, v.y, v.z, seed) * 0.78 + 0.04;
+                } else {
+                    // Kepulauan (Default)
+                    h = pseudoNoise(v.x, v.y, v.z, 2.7) * 0.68 - 0.03;
+                }
+                h = Math.max(-0.35, Math.min(0.85, h));
+                worldData.heights[i] = h;
+                worldData.biomes[i] = getBiomeByHeight(h, v.y);
+            }
+
+            applyWorldToGeometry();
+
+            if (preset === 'archipelago') {
+                // Tambah contoh pin & bangunan awal agar terasa hidup
+                addDefaultShowcaseItems();
+            } else {
+                rebuildBuildingsAndPins();
+            }
+
+            saveToLocalStorage();
+            document.getElementById('preset-dropdown').classList.add('hidden');
+            showToast(preset === 'ocean' ? 'Planet Lautan dibuat!' : preset === 'random' ? 'Dunia baru dihasilkan!' : 'Preset Kepulauan dimuat!');
+        }
+
+        function addDefaultShowcaseItems() {
+            const samplePoints = [
+                { dir: new THREE.Vector3(0.4, 0.25, 0.88).normalize(), type: 'city', pin: { name: 'Ibu Kota Surya', category: 'Ibu Kota', area: '14.200 km²', desc: 'Pusat pemerintahan dan pelabuhan utama di gugusan kepulauan tengah.' } },
+                { dir: new THREE.Vector3(-0.6, 0.35, 0.7).normalize(), type: 'castle', pin: { name: 'Benteng Utara', category: 'Landmark', area: '3.100 km²', desc: 'Kastil kuno penjaga selat perdagangan bagian barat laut.' } },
+                { dir: new THREE.Vector3(0.1, -0.35, 0.92).normalize(), type: 'volcano', pin: null }
+            ];
+
+            samplePoints.forEach(pt => {
+                const hit = findSurfaceHeightAtDir(pt.dir);
+                if (hit > 0.02) {
+                    worldData.buildings.push({
+                        id: 'b_' + Math.random().toString(36).slice(2, 9),
+                        type: pt.type,
+                        nx: pt.dir.x, ny: pt.dir.y, nz: pt.dir.z,
+                        height: hit
+                    });
+                    if (pt.pin) {
+                        worldData.pins.push({
+                            id: 'p_' + Math.random().toString(36).slice(2, 9),
+                            ...pt.pin,
+                            nx: pt.dir.x, ny: pt.dir.y, nz: pt.dir.z,
+                            height: hit
+                        });
+                    }
+                }
+            });
+            rebuildBuildingsAndPins();
+        }
+
+        function findSurfaceHeightAtDir(dir) {
+            const posAttr = globeGeo.attributes.position;
+            const v = new THREE.Vector3();
+            let closestIdx = 0;
+            let maxDot = -2;
+            for (let i = 0; i < posAttr.count; i++) {
+                v.fromBufferAttribute(posAttr, i).normalize();
+                const d = v.dot(dir);
+                if (d > maxDot) {
+                    maxDot = d;
+                    closestIdx = i;
+                }
+            }
+            return worldData.heights[closestIdx] || 0;
+        }
+
+        function applyWorldToGeometry() {
+            const posAttr = globeGeo.attributes.position;
+            const colorAttr = globeGeo.attributes.color;
+            const v = new THREE.Vector3();
+
+            for (let i = 0; i < posAttr.count; i++) {
+                v.fromBufferAttribute(posAttr, i).normalize();
+                const h = worldData.heights[i] ?? 0;
+                const r = GLOBE_RADIUS + h;
+                posAttr.setXYZ(i, v.x * r, v.y * r, v.z * r);
+
+                const col = getBiomeColor(worldData.biomes[i] || 'deep_ocean');
+                colorAttr.setXYZ(i, col.r, col.g, col.b);
+            }
+
+            posAttr.needsUpdate = true;
+            colorAttr.needsUpdate = true;
+            globeGeo.computeVertexNormals();
+        }
+
+        function resetWorldConfirm() {
+            const posAttr = globeGeo.attributes.position;
+            worldData.heights = new Array(posAttr.count).fill(-0.2);
+            worldData.biomes = new Array(posAttr.count).fill('deep_ocean');
+            worldData.buildings = [];
+            worldData.pins = [];
+            applyWorldToGeometry();
+            rebuildBuildingsAndPins();
+            saveToLocalStorage();
+            document.getElementById('preset-dropdown').classList.add('hidden');
+            showToast('Globe direset menjadi samudra kosong.');
+        }
+
+        // ============================================================
+        // 4. PAHAT (SCULPTING) & LUKIS BIOMA
+        // ============================================================
+        function applyBrushAtPoint(hitPoint) {
+            const posAttr = globeGeo.attributes.position;
+            const colorAttr = globeGeo.attributes.color;
+            const v = new THREE.Vector3();
+            const radiusSq = state.brushSize * state.brushSize;
+            const targetColor = getBiomeColor(state.selectedBiome);
+
+            let changed = false;
+
+            for (let i = 0; i < posAttr.count; i++) {
+                v.fromBufferAttribute(posAttr, i);
+                const distSq = v.distanceToSquared(hitPoint);
+                if (distSq < radiusSq) {
+                    const dist = Math.sqrt(distSq);
+                    const falloff = 1 - (dist / state.brushSize);
+                    const smoothFalloff = falloff * falloff;
+
+                    const dir = v.clone().normalize();
+
+                    if (state.tool === 'raise' || state.tool === 'lower') {
+                        const delta = (state.tool === 'raise' ? 1 : -1) * state.brushStrength * 0.14 * smoothFalloff;
+                        let newH = Math.max(-0.35, Math.min(0.95, worldData.heights[i] + delta));
+                        worldData.heights[i] = newH;
+                        worldData.biomes[i] = getBiomeByHeight(newH, dir.y);
+                        const r = GLOBE_RADIUS + newH;
+                        posAttr.setXYZ(i, dir.x * r, dir.y * r, dir.z * r);
+                        const c = getBiomeColor(worldData.biomes[i]);
+                        colorAttr.setXYZ(i, c.r, c.g, c.b);
+                        changed = true;
+                    } else if (state.tool === 'paint') {
+                        if (falloff > 0.25) {
+                            worldData.biomes[i] = state.selectedBiome;
+                            colorAttr.setXYZ(i, targetColor.r, targetColor.g, targetColor.b);
+                            changed = true;
+                        }
+                    }
+                }
+            }
+
+            if (changed) {
+                posAttr.needsUpdate = true;
+                colorAttr.needsUpdate = true;
+                globeGeo.computeVertexNormals();
+            }
+        }
+
+        // ============================================================
+        // 5. BANGUNAN 3D MINI & PIN KETERANGAN
+        // ============================================================
+        function createBuildingMesh(type) {
+            const g = new THREE.Group();
+            const matStd = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
+
+            if (type === 'city') {
+                const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.14), matStd(0xcbd5e1));
+                b1.position.y = 0.18;
+                const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.24, 0.11), matStd(0x94a3b8));
+                b2.position.set(0.12, 0.12, 0.06);
+                const b3 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.2, 0.1), matStd(0x64748b));
+                b3.position.set(-0.11, 0.1, -0.05);
+                g.add(b1, b2, b3);
+            } else if (type === 'castle') {
+                const base = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.24), matStd(0xd6d3d1));
+                base.position.y = 0.08;
+                const t1 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.28, 8), matStd(0xa8a29e));
+                t1.position.set(0.1, 0.14, 0.1);
+                const roof = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.12, 8), matStd(0x3b82f6));
+                roof.position.set(0.1, 0.32, 0.1);
+                g.add(base, t1, roof);
+            } else if (type === 'village') {
+                const body = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.12), matStd(0xfef3c7));
+                body.position.y = 0.05;
+                const roof = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.1, 4), matStd(0xd97706));
+                roof.position.y = 0.15;
+                roof.rotation.y = Math.PI / 4;
+                g.add(body, roof);
+            } else if (type === 'tower') {
+                const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.075, 0.36, 8), matStd(0xf8fafc));
+                shaft.position.y = 0.18;
+                const top = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+                top.position.y = 0.38;
+                g.add(shaft, top);
+            } else if (type === 'tree') {
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.12, 6), matStd(0x78350f));
+                trunk.position.y = 0.06;
+                const crown = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 7), matStd(0x15803d));
+                crown.position.y = 0.2;
+                g.add(trunk, crown);
+            } else if (type === 'volcano') {
+                const cone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.32, 9), matStd(0x44403c));
+                cone.position.y = 0.16;
+                const lava = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+                lava.position.y = 0.3;
+                g.add(cone, lava);
+            } else if (type === 'port') {
+                const dock = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.1), matStd(0x92400e));
+                dock.position.y = 0.025;
+                const boat = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.16), matStd(0xf1f5f9));
+                boat.position.set(0, 0.05, 0.14);
+                g.add(dock, boat);
+            }
+            return g;
+        }
+
+        function createPinMesh(pin) {
+            const g = new THREE.Group();
+            const color = CATEGORY_COLORS[pin.category] || 0xf43f5e;
+            const stem = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.018, 0.01, 0.35, 8),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+            );
+            stem.position.y = 0.175;
+            const head = new THREE.Mesh(
+                new THREE.SphereGeometry(0.1, 14, 14),
+                new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 })
+            );
+            head.position.y = 0.38;
+            g.add(stem, head);
+            g.userData = { pinId: pin.id };
+            head.userData = { pinId: pin.id };
+            stem.userData = { pinId: pin.id };
+            return g;
+        }
+
+        function placeOnSphere(obj, nx, ny, nz, heightOffset) {
+            const normal = new THREE.Vector3(nx, ny, nz).normalize();
+            const r = GLOBE_RADIUS + Math.max(0, heightOffset);
+            obj.position.copy(normal.clone().multiplyScalar(r));
+            obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
+        }
+
+        function rebuildBuildingsAndPins() {
+            while (buildingsGroup.children.length) buildingsGroup.remove(buildingsGroup.children[0]);
+            while (pinsGroup.children.length) pinsGroup.remove(pinsGroup.children[0]);
+
+            worldData.buildings.forEach(b => {
+                const mesh = createBuildingMesh(b.type);
+                placeOnSphere(mesh, b.nx, b.ny, b.nz, b.height);
+                buildingsGroup.add(mesh);
+            });
+
+            worldData.pins.forEach(p => {
+                const mesh = createPinMesh(p);
+                placeOnSphere(mesh, p.nx, p.ny, p.nz, p.height);
+                pinsGroup.add(mesh);
+            });
+        }
+
+        // ============================================================
+        // 6. UI, PANEL & INTERAKSI PIN
+        // ============================================================
+        function setTool(tool) {
+            state.tool = tool;
+            document.querySelectorAll('.tool-btn').forEach(btn => {
+                btn.classList.toggle('tool-active', btn.dataset.tool === tool);
+            });
+
+            const container = document.getElementById('canvas-container');
+            const indicator = document.getElementById('mode-indicator');
+            const subpanel = document.getElementById('subpanel');
+
+            controls.enabled = (tool === 'inspect');
+            container.className = tool === 'inspect' ? 'cursor-grab' : 'cursor-edit';
+            brushCursorMesh.visible = false;
+
+            const labels = {
+                inspect: 'Mode: Jelajah & Putar',
+                raise: 'Mode: Angkat Daratan',
+                lower: 'Mode: Turunkan / Laut',
+                paint: 'Mode: Lukis Bioma',
+                build: 'Mode: Tambah Bangunan 3D',
+                pin: 'Mode: Tambah Pin Info'
+            };
+            indicator.textContent = labels[tool];
+
+            if (tool === 'inspect' || tool === 'pin') {
+                subpanel.classList.add('hidden');
+            } else {
+                subpanel.classList.remove('hidden');
+                renderSubpanel(tool);
+            }
+        }
+
+        function renderSubpanel(tool) {
+            const subpanel = document.getElementById('subpanel');
+            if (tool === 'raise' || tool === 'lower') {
+                subpanel.innerHTML = `
+                    <div class="space-y-4">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-sky-300">
+                            ${tool === 'raise' ? 'Angkat Daratan' : 'Turunkan Daratan'}
+                        </h3>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <span class="text-slate-300">Ukuran Kuas</span>
+                                <span id="val-size" class="font-semibold text-white">${state.brushSize.toFixed(2)}</span>
+                            </div>
+                            <input type="range" min="0.3" max="2.0" step="0.05" value="${state.brushSize}" oninput="updateBrush('size', this.value)" class="w-full">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <span class="text-slate-300">Kekuatan</span>
+                                <span id="val-str" class="font-semibold text-white">${Math.round(state.brushStrength * 100)}%</span>
+                            </div>
+                            <input type="range" min="0.05" max="0.5" step="0.02" value="${state.brushStrength}" oninput="updateBrush('strength', this.value)" class="w-full">
+                        </div>
+                        <p class="text-[11px] text-slate-400 leading-relaxed">
+                            Klik & tahan lalu seret pada permukaan globe untuk ${tool === 'raise' ? 'membuat pulau atau pegunungan' : 'membentuk lautan & teluk'}.
+                        </p>
+                    </div>
+                `;
+            } else if (tool === 'paint') {
+                subpanel.innerHTML = `
+                    <div class="space-y-3">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-sky-300">Pilih Bioma</h3>
+                        <div class="grid grid-cols-1 gap-1.5">
+                            ${BIOMES.map(b => `
+                                <button onclick="selectBiome('${b.id}')" class="biome-btn flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium bg-white/5 hover:bg-white/10 transition ${state.selectedBiome === b.id ? 'biome-active' : ''}" data-biome="${b.id}">
+                                    <span class="w-4 h-4 rounded-full border border-white/30 shrink-0" style="background:${b.color}"></span>
+                                    <span class="text-slate-200">${b.name}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                        <div class="pt-2 border-t border-white/10">
+                            <div class="flex justify-between text-xs mb-1.5">
+                                <span class="text-slate-300">Ukuran Kuas</span>
+                                <span id="val-size" class="font-semibold text-white">${state.brushSize.toFixed(2)}</span>
+                            </div>
+                            <input type="range" min="0.3" max="2.0" step="0.05" value="${state.brushSize}" oninput="updateBrush('size', this.value)" class="w-full">
+                        </div>
+                    </div>
+                `;
+            } else if (tool === 'build') {
+                subpanel.innerHTML = `
+                    <div class="space-y-3">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-sky-300">Pilih Bangunan 3D</h3>
+                        <div class="grid grid-cols-1 gap-1.5">
+                            ${BUILDINGS.map(b => `
+                                <button onclick="selectBuilding('${b.id}')" class="building-btn flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium bg-white/5 hover:bg-white/10 transition ${state.selectedBuilding === b.id ? 'building-active' : ''}" data-building="${b.id}">
+                                    <span class="text-base">${b.icon}</span>
+                                    <span class="text-slate-200">${b.name}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                        <p class="text-[11px] text-slate-400">Klik di permukaan globe untuk menempatkan bangunan.</p>
+                    </div>
+                `;
+            }
+        }
+
+        function updateBrush(type, val) {
+            if (type === 'size') {
+                state.brushSize = parseFloat(val);
+                const el = document.getElementById('val-size');
+                if (el) el.textContent = state.brushSize.toFixed(2);
+            } else {
+                state.brushStrength = parseFloat(val);
+                const el = document.getElementById('val-str');
+                if (el) el.textContent = Math.round(state.brushStrength * 100) + '%';
+            }
+        }
+
+        function selectBiome(id) {
+            state.selectedBiome = id;
+            document.querySelectorAll('.biome-btn').forEach(btn => {
+                btn.classList.toggle('biome-active', btn.dataset.biome === id);
+            });
+        }
+
+        function selectBuilding(id) {
+            state.selectedBuilding = id;
+            document.querySelectorAll('.building-btn').forEach(btn => {
+                btn.classList.toggle('building-active', btn.dataset.building === id);
+            });
+        }
+
+        // Modal Pin
+        function openAddPinModal(nx, ny, nz, height) {
+            activePinId = null;
+            pendingPinPos = { nx, ny, nz, height };
+            document.getElementById('pin-modal-title').innerHTML = '<i data-lucide="map-pin" class="w-4 h-4 text-rose-400"></i> Tambah Keterangan';
+            document.getElementById('pin-view-mode').classList.add('hidden');
+            document.getElementById('pin-form-mode').classList.remove('hidden');
+            document.getElementById('input-pin-name').value = '';
+            document.getElementById('input-pin-category').value = 'Wilayah';
+            document.getElementById('input-pin-area').value = '';
+            document.getElementById('input-pin-desc').value = '';
+            document.getElementById('pin-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function openViewPinModal(pinId) {
+            const pin = worldData.pins.find(p => p.id === pinId);
+            if (!pin) return;
+            activePinId = pinId;
+            document.getElementById('pin-modal-title').innerHTML = '<i data-lucide="map-pin" class="w-4 h-4 text-sky-400"></i> Detail Wilayah';
+            document.getElementById('pin-form-mode').classList.add('hidden');
+            document.getElementById('pin-view-mode').classList.remove('hidden');
+            document.getElementById('view-pin-category').textContent = pin.category;
+            document.getElementById('view-pin-name').textContent = pin.name;
+            document.getElementById('view-pin-area').textContent = pin.area || 'Luas belum ditentukan';
+            document.getElementById('view-pin-desc').textContent = pin.desc || 'Tidak ada deskripsi tambahan.';
+            document.getElementById('pin-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function switchPinToEdit() {
+            const pin = worldData.pins.find(p => p.id === activePinId);
+            if (!pin) return;
+            document.getElementById('pin-modal-title').innerHTML = '<i data-lucide="pencil" class="w-4 h-4 text-amber-400"></i> Edit Keterangan';
+            document.getElementById('pin-view-mode').classList.add('hidden');
+            document.getElementById('pin-form-mode').classList.remove('hidden');
+            document.getElementById('input-pin-name').value = pin.name;
+            document.getElementById('input-pin-category').value = pin.category;
+            document.getElementById('input-pin-area').value = pin.area;
+            document.getElementById('input-pin-desc').value = pin.desc;
+            lucide.createIcons();
+        }
+
+        function savePinForm(e) {
+            e.preventDefault();
+            const name = document.getElementById('input-pin-name').value.trim();
+            const category = document.getElementById('input-pin-category').value;
+            const area = document.getElementById('input-pin-area').value.trim();
+            const desc = document.getElementById('input-pin-desc').value.trim();
+
+            if (activePinId) {
+                const pin = worldData.pins.find(p => p.id === activePinId);
+                if (pin) {
+                    pin.name = name;
+                    pin.category = category;
+                    pin.area = area;
+                    pin.desc = desc;
+                }
+                showToast('Keterangan pin diperbarui!');
+            } else if (pendingPinPos) {
+                const newPin = {
+                    id: 'p_' + Math.random().toString(36).slice(2, 9),
+                    name, category, area, desc,
+                    ...pendingPinPos
+                };
+                worldData.pins.push(newPin);
+                activePinId = newPin.id;
+                showToast('Pin keterangan ditambahkan!');
+            }
+
+            rebuildBuildingsAndPins();
+            saveToLocalStorage();
+            openViewPinModal(activePinId);
+        }
+
+        function deleteCurrentPin() {
+            if (!activePinId) return;
+            worldData.pins = worldData.pins.filter(p => p.id !== activePinId);
+            rebuildBuildingsAndPins();
+            saveToLocalStorage();
+            closePinModal();
+            showToast('Pin keterangan dihapus.');
+        }
+
+        function closePinModal() {
+            document.getElementById('pin-modal').classList.add('hidden');
+            pendingPinPos = null;
+        }
+
+        // ============================================================
+        // 7. SIMPAN & MUAT (LOCALSTORAGE & JSON)
+        // ============================================================
+        function saveToLocalStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(worldData));
+            } catch (e) {
+                // Abaikan jika penyimpanan penuh
+            }
+        }
+
+        function loadFromLocalStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return false;
+                const parsed = JSON.parse(raw);
+                if (parsed && Array.isArray(parsed.heights) && parsed.heights.length === globeGeo.attributes.position.count) {
+                    worldData = parsed;
+                    applyWorldToGeometry();
+                    rebuildBuildingsAndPins();
+                    return true;
+                }
+            } catch (e) {
+                return false;
+            }
+            return false;
+        }
+
+        function downloadWorldJSON() {
+            const blob = new Blob([JSON.stringify(worldData)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'dunia-arsitek-planet.json';
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Data dunia berhasil diunduh (JSON).');
+        }
+
+        function loadWorldJSON(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const parsed = JSON.parse(evt.target.result);
+                    if (parsed.heights && parsed.biomes) {
+                        worldData = parsed;
+                        applyWorldToGeometry();
+                        rebuildBuildingsAndPins();
+                        saveToLocalStorage();
+                        showToast('Data dunia berhasil dimuat!');
+                    }
+                } catch (err) {
+                    showToast('File JSON tidak valid.');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            toast.style.opacity = '1';
+            clearTimeout(toast._timer);
+            toast._timer = setTimeout(() => {
+                toast.style.opacity = '0';
+            }, 2400);
+        }
+
+        // ============================================================
+        // 8. EVENT LISTENERS
+        // ============================================================
+        function getPointerNDC(e) {
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            mouse.x = (clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+        }
+
+        function handlePointerDown(e) {
+            if (e.target !== renderer.domElement) return;
+            isPointerDown = true;
+            pointerMoved = false;
+            getPointerNDC(e);
+
+            if (state.tool === 'raise' || state.tool === 'lower' || state.tool === 'paint') {
+                raycaster.setFromCamera(mouse, camera);
+                const hits = raycaster.intersectObject(globeMesh);
+                if (hits.length) {
+                    applyBrushAtPoint(hits[0].point);
+                }
+            }
+        }
+
+        function handlePointerMove(e) {
+            if (e.target !== renderer.domElement && !isPointerDown) return;
+            getPointerNDC(e);
+            if (isPointerDown) pointerMoved = true;
+
+            raycaster.setFromCamera(mouse, camera);
+            const hits = raycaster.intersectObject(globeMesh);
+
+            if (hits.length && (state.tool === 'raise' || state.tool === 'lower' || state.tool === 'paint')) {
+                const pt = hits[0].point;
+                const normal = pt.clone().normalize();
+                brushCursorMesh.visible = true;
+                brushCursorMesh.position.copy(pt).add(normal.clone().multiplyScalar(0.06));
+                brushCursorMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+                brushCursorMesh.scale.setScalar(state.brushSize * 0.65);
+
+                if (isPointerDown) {
+                    applyBrushAtPoint(pt);
+                }
+            } else {
+                brushCursorMesh.visible = false;
+            }
+        }
+
+        function handlePointerUp() {
+            if (!isPointerDown) return;
+            isPointerDown = false;
+
+            if (state.tool === 'raise' || state.tool === 'lower' || state.tool === 'paint') {
+                saveToLocalStorage();
+                return;
+            }
+
+            if (pointerMoved) return;
+
+            raycaster.setFromCamera(mouse, camera);
+
+            // Di mode Jelajah, cek klik pada Pin
+            if (state.tool === 'inspect') {
+                const pinHits = raycaster.intersectObjects(pinsGroup.children, true);
+                if (pinHits.length) {
+                    const pinId = pinHits[0].object.userData.pinId;
+                    if (pinId) openViewPinModal(pinId);
+                }
+                return;
+            }
+
+            const hits = raycaster.intersectObject(globeMesh);
+            if (!hits.length) return;
+            const pt = hits[0].point;
+            const normal = pt.clone().normalize();
+            const h = pt.length() - GLOBE_RADIUS;
+
+            if (state.tool === 'build') {
+                worldData.buildings.push({
+                    id: 'b_' + Math.random().toString(36).slice(2, 9),
+                    type: state.selectedBuilding,
+                    nx: normal.x, ny: normal.y, nz: normal.z,
+                    height: h
+                });
+                rebuildBuildingsAndPins();
+                saveToLocalStorage();
+                showToast('Bangunan 3D ditempatkan!');
+            } else if (state.tool === 'pin') {
+                openAddPinModal(normal.x, normal.y, normal.z, h);
+            }
+        }
+
+        function setupEvents() {
+            const dom = renderer.domElement;
+            dom.addEventListener('mousedown', handlePointerDown);
+            window.addEventListener('mousemove', handlePointerMove);
+            window.addEventListener('mouseup', handlePointerUp);
+
+            dom.addEventListener('touchstart', handlePointerDown, { passive: true });
+            dom.addEventListener('touchmove', handlePointerMove, { passive: true });
+            window.addEventListener('touchend', handlePointerUp);
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            document.querySelectorAll('.tool-btn').forEach(btn => {
+                btn.addEventListener('click', () => setTool(btn.dataset.tool));
+            });
+
+            document.getElementById('btn-autorotate').addEventListener('click', function() {
+                state.autoRotate = !state.autoRotate;
+                controls.autoRotate = state.autoRotate;
+                this.classList.toggle('tool-active', state.autoRotate);
+            });
+
+            document.getElementById('btn-preset-menu').addEventListener('click', () => {
+                document.getElementById('preset-dropdown').classList.toggle('hidden');
+            });
+
+            document.getElementById('btn-save-json').addEventListener('click', downloadWorldJSON);
+            document.getElementById('input-load-json').addEventListener('change', loadWorldJSON);
+
+            lucide.createIcons();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            if (starsMesh) starsMesh.rotation.y += 0.00012;
+            renderer.render(scene, camera);
+        }
+
+        window.onload = initScene;
+    </script>
+</body>
+</html>
